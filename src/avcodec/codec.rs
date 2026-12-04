@@ -86,6 +86,7 @@ impl Iterator for AVCodecIter {
     }
 }
 
+#[cfg(not(feature = "ffmpeg9"))]
 impl<'codec> AVCodec {
     /// Return supported framerates of this [`AVCodec`].
     pub fn supported_framerates(&'codec self) -> Option<&'codec [AVRational]> {
@@ -109,6 +110,59 @@ impl<'codec> AVCodec {
     pub fn sample_fmts(&'codec self) -> Option<&'codec [AVSampleFormat]> {
         // terminates with -1
         unsafe { build_array(self.sample_fmts, -1) }
+    }
+}
+
+// FFmpeg 9.0 removed the deprecated `AVCodec` fields `supported_framerates`,
+// `pix_fmts`, `supported_samplerates`, `sample_fmts` and `ch_layouts`. The
+// same lists come from `avcodec_get_supported_config()` without a codec
+// context. It returns a null list when every value is supported, which maps
+// to `None` as the null field did before.
+#[cfg(feature = "ffmpeg9")]
+impl<'codec> AVCodec {
+    /// Query a supported-configuration list of this [`AVCodec`].
+    ///
+    /// # Safety
+    /// `config` must match `T`.
+    unsafe fn supported_config<T>(&'codec self, config: AVCodecConfig) -> Option<&'codec [T]> {
+        let mut configs: *const c_void = std::ptr::null();
+        let mut num_configs: std::ffi::c_int = 0;
+        let ret = unsafe {
+            ffi::avcodec_get_supported_config(
+                std::ptr::null(),
+                self.as_ptr(),
+                config,
+                0,
+                &mut configs,
+                &mut num_configs,
+            )
+        };
+        if ret < 0 || configs.is_null() {
+            return None;
+        }
+        let len = usize::try_from(num_configs).ok()?;
+        // The list lives in the codec's static data.
+        Some(unsafe { std::slice::from_raw_parts(configs as *const T, len) })
+    }
+
+    /// Return supported framerates of this [`AVCodec`].
+    pub fn supported_framerates(&'codec self) -> Option<&'codec [AVRational]> {
+        unsafe { self.supported_config(ffi::AV_CODEC_CONFIG_FRAME_RATE) }
+    }
+
+    /// Return supported pix_fmts of this [`AVCodec`].
+    pub fn pix_fmts(&'codec self) -> Option<&'codec [AVPixelFormat]> {
+        unsafe { self.supported_config(ffi::AV_CODEC_CONFIG_PIX_FORMAT) }
+    }
+
+    /// Return supported samplerates of this [`AVCodec`].
+    pub fn supported_samplerates(&'codec self) -> Option<&'codec [i32]> {
+        unsafe { self.supported_config(ffi::AV_CODEC_CONFIG_SAMPLE_RATE) }
+    }
+
+    /// Return supported sample_fmts of this [`AVCodec`].
+    pub fn sample_fmts(&'codec self) -> Option<&'codec [AVSampleFormat]> {
+        unsafe { self.supported_config(ffi::AV_CODEC_CONFIG_SAMPLE_FORMAT) }
     }
 }
 

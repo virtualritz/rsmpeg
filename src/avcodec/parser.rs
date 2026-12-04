@@ -12,7 +12,8 @@ impl AVCodecParserContext {
     pub fn init(codec_id: AVCodecID) -> Option<Self> {
         // For MSVC enum is i32, otherwises enum is u32.
         // ref: https://github.com/rust-lang/rust-bindgen/issues/1361
-        #[cfg(not(target_env = "msvc"))]
+        // FFmpeg 9.0 made the parameter `enum AVCodecID`.
+        #[cfg(all(not(target_env = "msvc"), not(feature = "ffmpeg9")))]
         let codec_id = codec_id as i32;
         unsafe { ffi::av_parser_init(codec_id) }
             .upgrade()
