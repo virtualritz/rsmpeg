@@ -48,7 +48,12 @@ fn get_libav_allocated_frame(filter_spec: &CStr) -> Result<AVFrame> {
     let mut buffersink_ctx = filter_graph
         .alloc_filter_context(&buffersink_filter, c"out")
         .context("could not allocate buffersink context")?;
-    buffersink_ctx.opt_set_bin(c"pix_fmts", &ffi::AV_PIX_FMT_RGB24)?;
+    buffersink_ctx.opt_set_array(
+        c"pixel_formats",
+        0,
+        Some(&[ffi::AV_PIX_FMT_RGB24]),
+        ffi::AV_OPT_TYPE_PIXEL_FMT,
+    )?;
     buffersink_ctx.init_dict(&mut None)?;
 
     let outputs = AVFilterInOut::new(c"in", &mut testsrc2_ctx, 0);
